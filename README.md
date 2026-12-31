@@ -12,8 +12,10 @@ tests, but little real-world use so far. Keep backups of anything important.
 Needs Linux 5.8 or later and Rust 1.88 or later.
 
 ```
-cargo install --locked --path .
+cargo install --locked --git https://github.com/duckaleuze/xmv
 ```
+
+Or, from a copy of the source code: `cargo install --locked --path .`
 
 ## Usage
 
