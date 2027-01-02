@@ -1,4 +1,4 @@
-# Runs install.sh on several distributions: building, with the packages the README
+# Runs install.sh on several distributions: building, with the packages docs/build.md
 # names, and downloading the latest release.
 name: Install
 
