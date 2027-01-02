@@ -18,8 +18,6 @@ anyhow = "1.0.104"
 clap = { version = "4.6.9", features = ["derive"] }
 glob = "0.3.4"
 indicatif = "0.18.6"
-# The low-level copy primitives from xcp, used unmodified.
-libfs = "0.9.5"
 log = "0.4.35"
 rustix = { version = "1.1.6", features = ["fs", "process"] }
 signal-hook = "0.4.7"
@@ -27,6 +25,15 @@ simplelog = "0.12.2"
 terminal_size = "0.4.4"
 unbytify = "0.2.0"
 xattr = "1.7.0"
+
+# The low-level copy primitives from xcp, used unmodified.
+[target.'cfg(not(target_env = "musl"))'.dependencies]
+libfs = "0.9.5"
+
+# That does not compile on Alpine Linux, so only there, a copy with two casts fixed is
+# used. Keep both at the same version.
+[target.'cfg(target_env = "musl")'.dependencies]
+libfs-musl = { package = "libfs", path = "vendor/libfs", version = "0.9.5" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

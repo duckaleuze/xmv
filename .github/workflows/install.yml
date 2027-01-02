@@ -1,0 +1,99 @@
+# Runs install.sh on several distributions: building, with the packages the README
+# names, and downloading the latest release.
+name: Install
+
+on:
+  push:
+    branches: [main]
+    paths: [install.sh, Cargo.toml, Cargo.lock, .github/workflows/install.yml]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: archlinux:latest
+            packages: pacman -Syu --noconfirm --needed git base-devel rust
+          - image: debian:13
+            packages: apt-get update && apt-get install -y git gcc libc6-dev rustup && rustup default stable
+          - image: ubuntu:24.04
+            packages: apt-get update && apt-get install -y git gcc libc6-dev rustup && rustup default stable
+          - image: fedora:latest
+            packages: dnf install -y git gcc cargo
+          - image: alpine:3.25
+            packages: apk add --no-cache git build-base cargo
+    name: build, ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, move a file and remove
+        env:
+          IMAGE: ${{ matrix.image }}
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -e PACKAGES "$IMAGE" sh -euc '
+            sh -euc "$PACKAGES"
+            cp -r /src /build && cd /build
+            cargo --version
+            ./install.sh --build
+            xmv --version
+            echo hello > /dev/shm/test
+            xmv -v /dev/shm/test /root/moved
+            grep hello /root/moved
+            test ! -e /dev/shm/test
+            ./install.sh --remove
+            test ! -e /usr/local/bin/xmv'
+
+  download:
+    # A change to the script may need a release that is not out yet.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04]
+        image: ["ubuntu:22.04", "debian:13", "fedora:latest", "archlinux:latest", "alpine:3.25"]
+        include:
+          - runner: ubuntu-24.04-arm
+            image: ubuntu:22.04
+          - runner: ubuntu-24.04-arm
+            image: alpine:3.25
+    name: download, ${{ matrix.image }} on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, move a file, update and remove
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD:/src:ro" "$IMAGE" sh -euc '
+            if command -v apt-get; then apt-get update && apt-get install -y curl
+            elif command -v dnf; then dnf install -y curl tar gzip
+            elif command -v pacman; then pacman -Syu --noconfirm --needed curl
+            else apk add --no-cache curl libgcc; fi >/dev/null
+            sh < /src/install.sh
+            xmv --version
+            echo hello > /dev/shm/test
+            xmv -v /dev/shm/test /root/moved
+            grep hello /root/moved
+            test ! -e /dev/shm/test
+            sh < /src/install.sh | grep "already the latest"
+            sh -s -- --remove < /src/install.sh
+            test ! -e /usr/local/bin/xmv'

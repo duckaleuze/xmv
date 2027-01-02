@@ -1,0 +1,107 @@
+# Builds and tests the downloads. A version tag also signs and publishes them.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        # An old version, so that the program also runs on older systems.
+        runner: [ubuntu-22.04, ubuntu-22.04-arm]
+    name: build, ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: cargo test --locked
+      - run: packaging/tarball.sh
+      - run: target/dist/xmv-*/xmv --version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.runner }}
+          path: target/dist/*.tar.gz*
+          if-no-files-found: error
+
+  # Alpine Linux has another C library (musl), so it gets its own build.
+  alpine:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    name: alpine, ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The tests put large files in /dev/shm.
+      - run: |
+          docker run --rm --shm-size=2g -v "$PWD:/src" -w /src alpine:3.25 sh -euc '
+            apk add --no-cache build-base cargo python3 >/dev/null
+            cargo test --locked
+            packaging/tarball.sh
+            target/dist/xmv-*-musl/xmv --version'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: alpine-${{ matrix.runner }}
+          path: target/dist/*.tar.gz*
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [build, alpine]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      # For signing.
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: test "$TAG" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum -c ./*.sha256 && test "$(ls ./*.tar.gz | wc -l)" = 4
+      - name: Get the release notes
+        run: |
+          awk -v title="## ${TAG#v}" '/^## /{on = $0 == title; next} on' CHANGELOG.md > notes.md
+          grep -q . notes.md
+          {
+            echo
+            echo "SHA-256:"
+            echo '```'
+            cat dist/*.sha256
+            echo '```'
+            echo "\`x86_64\` is for normal PCs and \`aarch64\` for 64-bit ARM. The files with \`musl\` are only for Alpine Linux."
+          } >> notes.md
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "xmv ${TAG#v}" --notes-file notes.md

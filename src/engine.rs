@@ -46,6 +46,8 @@ use std::thread;
 
 use anyhow::{Context, Error, Result, anyhow, bail};
 use indicatif::ProgressBar;
+#[cfg(target_env = "musl")]
+use libfs_musl as libfs;
 use log::{debug, info, warn};
 use rustix::fs::{
     self as rfs, Access, AtFlags, Dir, FileType, Gid, Mode, OFlags, RenameFlags, ResolveFlags,

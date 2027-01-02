@@ -255,6 +255,19 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 [[package]]
 name = "libfs"
 version = "0.9.5"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "linux-raw-sys",
+ "log",
+ "rustix",
+ "thiserror",
+ "xattr",
+]
+
+[[package]]
+name = "libfs"
+version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "521416cf323561a7e7d30e2ad041a0554b87449a96e53b77ac8e34ed380fb270"
 dependencies = [
@@ -679,7 +692,8 @@ dependencies = [
  "clap",
  "glob",
  "indicatif",
- "libfs",
+ "libfs 0.9.5",
+ "libfs 0.9.5 (registry+https://github.com/rust-lang/crates.io-index)",
  "log",
  "rustix",
  "signal-hook",
