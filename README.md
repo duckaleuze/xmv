@@ -7,15 +7,82 @@ fast, careful moves between filesystems. It is to `mv` what
 *Warning*: this is new software that deletes files as part of its job. It has
 tests, but little real-world use so far. Keep backups of anything important.
 
-## Installation
+**[Install](#install)** · **[Build](#build)** · **[Usage](#usage)** ·
+**[How it works](#how-it-works)** · **[Differences from mv](#differences-from-mv)** ·
+**[License](#credits-and-license)** · **[Changelog](CHANGELOG.md)**
 
-Needs Linux 5.8 or later and Rust 1.88 or later.
+## Install
 
-```
-cargo install --locked --git https://github.com/duckaleuze/xmv
-```
+| | Best for |
+| --- | --- |
+| [1. Install script](#1-install-script-recommended) | Most people. Installs and updates with one command. |
+| [2. Binary](#2-binary) | Putting the program where you want it, or read-only systems such as SteamOS. |
+| [Build](#build) | Compiling it yourself. |
 
-Or, from a copy of the source code: `cargo install --locked --path .`
+The downloads are for normal 64-bit PCs (`x86_64`, Intel and AMD) and 64-bit
+[ARM](#arm-users-please-help-test) (`aarch64`), with a distribution from 2022 or later
+(glibc 2.35) or [Alpine Linux](#alpine-linux). xmv needs Linux 5.8 or newer, which these have.
+
+### 1. Install script (recommended)
+
+    curl -fsSL https://raw.githubusercontent.com/duckaleuze/xmv/main/install.sh | sh
+
+It downloads the latest release, checks it and installs it to `/usr/local`, so it asks for
+your password. **To update, run the same command again.** To uninstall:
+
+    curl -fsSL https://raw.githubusercontent.com/duckaleuze/xmv/main/install.sh | sh -s -- --remove
+
+### 2. Binary
+
+Get the `xmv-*.tar.gz` for your computer from the
+[latest release](https://github.com/duckaleuze/xmv/releases/latest), unpack it and put `xmv`
+somewhere in your `PATH`, such as `~/.local/bin`.
+
+### Alpine Linux
+
+Alpine has its own builds, because it uses musl instead of glibc. The install script picks the
+right one; it needs `curl` and `libgcc` (`doas apk add curl libgcc`). If you download the binary
+yourself, take the one ending in `-musl`.
+
+### ARM users: please help test
+
+The ARM version passes all automatic tests on an ARM server, but nobody has used it on
+their own device yet, such as a Raspberry Pi. If you do, please
+[open an issue](https://github.com/duckaleuze/xmv/issues) and say whether it works, even if
+everything is fine.
+
+### Checking a download
+
+GitHub builds and signs the releases from the code here ([how](.github/workflows/release.yml)).
+To check a file you downloaded:
+
+    gh attestation verify FILE --repo duckaleuze/xmv
+
+## Build
+
+Building needs Rust 1.88 or newer and a C compiler:
+
+| | |
+| --- | --- |
+| Arch, CachyOS | `sudo pacman -S --needed git base-devel rust` |
+| Debian 13, Ubuntu 24.04 | `sudo apt install git gcc libc6-dev rustup && rustup default stable` |
+| Fedora | `sudo dnf install git gcc cargo` |
+| Alpine Linux 3.25 | `doas apk add git build-base cargo` |
+
+Then get the source code:
+
+    git clone https://github.com/duckaleuze/xmv
+    cd xmv
+
+And in it:
+
+    cargo run --release -- --help    try it without installing
+    ./install.sh --build             build it and install that
+    packaging/tarball.sh             make the download (also needs Python)
+
+Or let Cargo do everything, which installs it only for you, in `~/.cargo/bin`:
+
+    cargo install --locked --git https://github.com/duckaleuze/xmv
 
 ## Usage
 
@@ -56,7 +123,8 @@ to delete.
 ## Differences from xcp
 
 * The copy engine is new, as deleting the source needs stricter error handling.
-  The low-level copying is done by xcp's `libfs` crate, unmodified.
+  The low-level copying is done by xcp's `libfs` crate, unmodified. Only the Alpine
+  Linux build uses [a copy](vendor/libfs) with two lines changed, so that it compiles there.
 * Ownership, directory permissions and timestamps, and hard links within a source
   are kept.
 * Flushing to disk is on by default.
